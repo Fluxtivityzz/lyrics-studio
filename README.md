@@ -7,7 +7,7 @@
 <p><strong>为日语现场演唱打轴，制作中日双语 ASS 字幕。</strong><br>用波形逐句确认起唱与句尾，用独立的字幕轨控制屏幕上的停留时间。</p>
 
 <p>
-  <a href="https://github.com/Fluxtivityzz/lyrics-studio/releases/tag/v1.3.1"><img alt="版本 v1.3.1" src="https://img.shields.io/badge/Release-v1.3.1-a291ea?style=flat-square"></a>
+  <a href="https://github.com/Fluxtivityzz/lyrics-studio/releases/tag/v1.3.2"><img alt="版本 v1.3.2" src="https://img.shields.io/badge/Release-v1.3.2-a291ea?style=flat-square"></a>
   <img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-4565b6?style=flat-square">
   <img alt="WinUI 3" src="https://img.shields.io/badge/Desktop-WinUI%203-7d68c9?style=flat-square">
   <img alt="本地推理" src="https://img.shields.io/badge/Inference-Local-348c80?style=flat-square">
@@ -16,6 +16,7 @@
 
 <p>
   <a href="https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip"><strong>下载 Windows x64</strong></a>
+  &nbsp;·&nbsp; <a href="#日语模型单独下载">日语模型单独下载</a>
   &nbsp;·&nbsp; <a href="#快速开始">快速开始</a>
   &nbsp;·&nbsp; <a href="#演唱会打轴">演唱会打轴</a>
   &nbsp;·&nbsp; <a href="docs/lyrics-studio-guide.md#从源码部署">从源码部署</a>
@@ -52,13 +53,15 @@
 
 ## 快速开始
 
-1. 下载 **Lyrics-Studio-Windows-x64.zip**，完整解压到当前账户可写的目录。约 1.7 GB，含运行环境、FFmpeg 和日语 MMS 对齐模型。[下载 Windows x64](https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip)
+1. 下载 **Lyrics-Studio-Windows-x64.zip**，完整解压到当前账户可写的目录。约 323 MB，内置运行环境与 FFmpeg。[下载 Windows x64](https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip)
 2. 双击 **Lyrics Studio.exe**。新建工程并导入同版 WAV 和已校对的中日双语 TXT，再选择样式。首次可用包内的 [双语 ASS 示例模板](docs/templates/bilingual.ass)。
 3. 仅有 WAV 和 TXT 时选「普通模式」。手上有同一演出、同一剪辑版本的 LRC 时，选「LRC 辅助模式」并校准起唱。
-4. 自动对齐后进入「人工检查」，逐句试听，确认演唱时间。需要调整阅读节奏时，再打开对应句的「字幕显示时间」。
+4. 可直接进入手工定时。需要自动对齐时，先安装下方的日语模型组件，运行对齐后进入「人工检查」逐句试听确认。
 5. 打开「导出」，点提示定位疑难句。想先看整体效果可另存预览 ASS，全部确认后可另存 `final.ass`。导出时歌词以导入文本为准，原 WAV 保留原样。
 
-便携版内置 CPU 日语自动对齐。CUDA、人声分离和 Qwen3 属于可选部署项。[Windows 便携版说明](docs/windows-package.md) · [从源码部署](docs/lyrics-studio-guide.md#从源码部署)
+## 日语模型单独下载
+
+首次需要自动对齐时，关闭 Lyrics Studio，双击解压目录内的 **Setup-Japanese-Alignment.cmd**。它从 PyTorch、PyPI 和 Hugging Face 获取 CPU 对齐依赖与日语 MMS 权重，文件写入当前便携目录。权重约 1.26 GB，完成后可离线对齐。CUDA、人声分离和 Qwen3 可按需从源码部署。[日语模型下载页](https://huggingface.co/NextFire/mms-300m-ForcedAligner-karaoke-ja-Latn/tree/2ab2b5f46539ee284703c281f286b01d2410ee12) · [Windows 便携版说明](docs/windows-package.md)
 
 ## 演唱会打轴
 

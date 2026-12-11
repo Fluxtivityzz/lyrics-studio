@@ -2,7 +2,7 @@
 
 ## Windows 便携版
 
-在 Windows 11 x64 上完整解压便携包，双击 `Lyrics Studio.exe`。包内已有运行环境、CPU 日语对齐模型、FFmpeg 和示例 ASS，软件可直接离线启动。[下载 Windows x64](https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip) · [便携版说明](windows-package.md)
+在 Windows 11 x64 上完整解压便携包，双击 `Lyrics Studio.exe`。包内已有运行环境、FFmpeg 和示例 ASS，软件可直接离线启动并手工打轴。首次需要自动对齐时，关闭程序并运行 `Setup-Japanese-Alignment.cmd`。完成日语 MMS 和 CPU 推理依赖下载后，重新启动即可离线对齐。[下载 Windows x64](https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip) · [便携版说明](windows-package.md)
 
 ## 从源码部署
 

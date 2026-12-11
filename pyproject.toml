@@ -1,6 +1,6 @@
 [project]
 name = "lyrics-studio"
-version = "1.3.1"
+version = "1.3.2"
 description = "Lyrics Studio: Japanese live lyric alignment and bilingual ASS subtitles"
 readme = "README.md"
 requires-python = ">=3.11"

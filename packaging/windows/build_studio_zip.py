@@ -32,8 +32,9 @@ def main() -> None:
             copy2(source, dest)
 
     for item in ("Lyrics Studio.exe", "desktop/bin/app", "kara_align", "pyproject.toml", "LICENSE",
-                 "models/alignment", "models/fonts", "docs/templates/bilingual.ass"):
+                 "models/fonts/NotoSansCJK-Regular.ttc", "models/fonts/LICENSE-NotoSansCJK.txt", "docs/templates/bilingual.ass"):
         install(ROOT / item, item)
+    install(ROOT / "packaging/windows/Setup-Japanese-Alignment.cmd", "Setup-Japanese-Alignment.cmd")
     install(ROOT / "docs/windows-package.md", "使用说明.md")
     for item in ("LICENSE.txt", "bin/ffmpeg.exe", "bin/ffprobe.exe"):
         install(args.ffmpeg / item, "runtime/ffmpeg/" + item)

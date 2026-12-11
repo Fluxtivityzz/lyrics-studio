@@ -49,7 +49,7 @@ DEFAULT_MODEL_ID = "NextFire/mms-300m-ForcedAligner-karaoke-ja-Latn"
 DEFAULT_REVISION = "2ab2b5f46539ee284703c281f286b01d2410ee12"
 # from the model card metadata of that revision
 DEFAULT_LICENSE = "cc-by-nc-sa-4.0"
-ML_HINT = "CTC 对齐后端需要 torch 和 transformers：pip install 'milikara[ml]'"
+ML_HINT = "缺少日语对齐组件。便携版请运行 Setup-Japanese-Alignment.cmd，源码版请安装 .[ml]。"
 
 _MODEL_CACHE: dict[tuple[str, Optional[str], str], dict[str, Any]] = {}
 _LOCK = threading.Lock()
