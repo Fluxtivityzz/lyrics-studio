@@ -43,7 +43,7 @@ from . import checks as chk
 from .activity import VocalActivity, detect_activity
 from .calibration import calibration_hash, check_issues, validate_anchors
 from .decoding import Prepared, TaskOutcome, decode_task, prepare, unit_timings_for_line
-from .planning import Task, merge_tasks, plan_lrc, plan_plain, plan_plain_local
+from .planning import Task, TaskAnchor, merge_tasks, plan_lrc, plan_plain, plan_plain_local
 from .retry import RetryContext, retry_lines
 from .tail import apply_tail
 
@@ -81,6 +81,10 @@ class AlignInputs:
     extra_stats: dict = field(default_factory=dict)
     # sha256 of the original audio (the timeline all times refer to); default: the original asset's
     original_sha256: Optional[str] = None
+    scope_ms: Optional[tuple[int, int]] = None
+    excluded_spans: list[tuple[int, int]] = field(default_factory=list)
+    omit_line_ids: set[str] = field(default_factory=set)
+    onset_hints: dict[str, int] = field(default_factory=dict)
 
 
 def _noop(*_a, **_k) -> None:
@@ -139,7 +143,7 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
                                                  f"可用：{inp.available_roles}")])
     issues: list[Issue] = []
     skip = set(inp.skip_line_ids)
-    if inp.mode == "lrc":
+    if inp.mode == "lrc" and inp.scope_ms is None:
         v = [i for i in validate_anchors(doc, cal, inp.audio_duration_ms)
              if not (i.code == "anchor_out_of_range" and i.line_id in skip)]
         errors = [i for i in v if i.severity == "error"]
@@ -166,6 +170,9 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
         issues.append(Issue(code="lines_after_audio", severity="warning",
                             message=f"{len(skip)} 行歌词的时间在音频结束之后（视频可能是剪短的版本），这些行没有对齐、不会出现在字幕里",
                             data={"line_ids": sorted(skip)}))
+    skip |= inp.omit_line_ids
+    order = [lid for lid in order if lid not in skip]
+    selected = [lid for lid in selected if lid not in skip]
     voices = {lid: prep.lines[lid].voice for lid in prep.order}
 
     prog(0.05, "读取声学分数")
@@ -222,6 +229,12 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
                        if lt.start_ms is not None and lt.end_ms is not None}
 
     def plan(decode_cfg=None, extra_context: int = 0, line_ids=None, force_joint=None) -> list[Task]:
+        if inp.scope_ms is not None:
+            scoped = plan_plain(doc, nf, line_ids, skip)
+            for task in scoped:
+                task.anchors = [TaskAnchor(lid, inp.onset_hints[lid], "soft")
+                                for lid in task.participating_line_ids if lid in inp.onset_hints]
+            return scoped
         if inp.mode == "plain":
             if line_ids is not None and previous_ranges:
                 # a local rerun decodes the stretch between its neighbours, not the whole song
@@ -316,7 +329,7 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
     locked_now = {u.unit_id: u for u in units if u.locked}
     check_issues_, coverage = chk.run_checks(units, lines, cfg.checks, voices, activity, audio_end_ms)
     stab_issues: list[Issue] = []
-    if inp.mode == "lrc" and tasks:
+    if inp.mode == "lrc" and inp.scope_ms is None and tasks:
         prog(0.55, "稳定性检查")
         alt_cfg = cfg.decode.model_copy(update={"joint_context_lines": 0 if cfg.decode.joint_context_lines > 0 else 1})
         alt_tasks = plan(decode_cfg=alt_cfg, line_ids=inp.line_ids)[:MAX_STABILITY_TASKS]
@@ -380,6 +393,8 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
             return iss, cov
 
         def expand(task: Task, lid: str) -> Optional[Task]:
+            if inp.scope_ms is not None:
+                return None
             if inp.mode == "lrc":
                 ts = [t for t in plan(extra_context=1, line_ids=[lid]) if lid in t.retained_line_ids]
                 if not ts or ts[0].participating_line_ids == task.participating_line_ids:
@@ -434,6 +449,18 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
     for u in units:
         by_line.setdefault(u.line_id, []).append(u)
     for lt in lines:
+        if lt.start_ms is not None and lt.end_ms is not None:
+            a, b = lt.start_ms, lt.end_ms
+            outside = inp.scope_ms is not None and (a < inp.scope_ms[0] or b > inp.scope_ms[1])
+            if outside or any(a < end and b > start for start, end in inp.excluded_spans):
+                lt.start_ms = lt.end_ms = None
+                lt.status, lt.reason = "failed", "对齐结果跨越排除区间或超出选定范围"
+                for unit in by_line.get(lt.line_id, []):
+                    unit.start_ms = unit.end_ms = None
+                    unit.status = "failed"
+                    unit.acoustic_tokens = []
+                issues.append(Issue(code="outside_alignment_range", severity="warning", line_id=lt.line_id,
+                                    message=lt.reason))
         timed = [u for u in by_line.get(lt.line_id, []) if u.start_ms is not None and u.end_ms is not None]
         if timed and lt.status == "failed" and all(u.locked for u in timed):
             lt.flags.append("manual_only")
@@ -448,7 +475,7 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
     # (a repeat missing): then one note instead of a hint on every line.
     cross_issues: list[Issue] = []
     cross_candidates: list[Candidate] = []
-    if inp.mode == "lrc" and inp.line_ids is None and cfg.checks.cross_check_ms > 0 and selected:
+    if inp.mode == "lrc" and inp.line_ids is None and not inp.excluded_spans and cfg.checks.cross_check_ms > 0 and selected:
         prog(0.9, "与普通模式核对")
         counts_by_voice: dict[str, int] = {}
         for lid in selected:
@@ -521,6 +548,10 @@ def run_alignment(inp: AlignInputs, cancel: Optional[CancelToken] = None,
         "detail_revision": doc.detail_revision(inp.mode),
         **inp.extra_stats,
     }
+    if inp.scope_ms is not None:
+        stats.update(scope_ms=inp.scope_ms, onset_hints=inp.onset_hints)
+    if inp.excluded_spans:
+        stats["excluded_spans"] = inp.excluded_spans
     return AlignmentResult(
         id=new_id("r"), created=utcnow(), mode=inp.mode, backend=inp.backend_info, config=cfg,
         snapshot=snapshot, coverage=cov, lines=lines, units=units, issues=all_issues,

@@ -29,7 +29,7 @@ export function markConnection(ok: boolean) {
   else if (!ok && !s.down) useConnection.setState({ down: true, since: Date.now() });
 }
 
-export const OFFLINE_MESSAGE = '无法连接到本地服务，请确认 milikara serve 正在运行';
+export const OFFLINE_MESSAGE = '无法连接到本地服务，请确认 Lyrics Studio 正在运行';
 
 // ------------------------------------------------------------------ readable errors
 
@@ -47,7 +47,7 @@ export function readableError(msg: unknown): string {
   for (let i = 0; i < 3 && PY_PREFIX.test(t); i++) t = t.replace(PY_PREFIX, '');
   if (/^'.*'$/.test(t)) t = `缺少 ${t}`;
   if (!t) return '未知错误';
-  if (/^Internal Server Error$/i.test(t)) return '本地服务内部错误（HTTP 500），请查看运行 milikara serve 的终端日志';
+  if (/^Internal Server Error$/i.test(t)) return '本地服务内部错误（HTTP 500），请查看运行 Lyrics Studio 的终端日志';
   if (/^Not Found$/i.test(t)) return '找不到请求的内容（HTTP 404）';
   if (/^Method Not Allowed$/i.test(t)) return '本地服务不支持这个操作（HTTP 405），请确认前端与服务版本一致';
   if (/^Request Entity Too Large$/i.test(t)) return '文件或文本过大';
@@ -112,7 +112,7 @@ export function errorText(status: number, data: any): string {
   if (typeof detail === 'string' && detail.trim() && !/^\s*</.test(detail)) return readableError(detail);
   if (status === 413) return '文件或文本过大';
   if (status === 404) return '找不到请求的内容（HTTP 404）';
-  if (status >= 500) return `本地服务内部错误（HTTP ${status}），请查看运行 milikara serve 的终端日志`;
+  if (status >= 500) return `本地服务内部错误（HTTP ${status}），请查看运行 Lyrics Studio 的终端日志`;
   return `请求失败（HTTP ${status}）`;
 }
 
@@ -152,7 +152,24 @@ export function uploadWithProgress<T>(url: string, form: FormData, onProgress: (
  * blob; big files (videos, WAV, packages) are checked first and then handed to
  * the browser's own download (so they are never held in memory).
  */
-export async function downloadFile(url: string, opts: { big?: boolean; filename?: string; check?: boolean } = {}): Promise<void> {
+type SavePicker = (options: { suggestedName: string }) => Promise<{
+  createWritable(): Promise<{ write(blob: Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
+}>;
+
+export async function downloadFile(url: string, opts: {
+  big?: boolean; filename?: string; check?: boolean; chooseLocation?: boolean;
+} = {}): Promise<void> {
+  const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  let destination;
+  if (opts.chooseLocation && picker && window.top === window) {
+    try {
+      // The native picker must open while the click still grants user activation.
+      destination = await picker.call(window, { suggestedName: opts.filename ?? 'download' });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+      if (!(e instanceof DOMException && (e.name === 'SecurityError' || e.name === 'NotAllowedError'))) throw e;
+    }
+  }
   if (opts.check === false) {
     // generated on request (a project package): checking first would build it twice
     clickDownload(url, opts.filename ?? '');
@@ -174,7 +191,17 @@ export async function downloadFile(url: string, opts: { big?: boolean; filename?
     throw new ApiError(errorText(res.status, data), res.status);
   }
   const name = opts.filename ?? filenameFrom(res.headers.get('Content-Disposition')) ?? url.split('?')[0].split('/').pop() ?? 'download';
-  if (opts.big) {
+  if (destination) {
+    const blob = await res.blob();
+    const file = await destination.createWritable();
+    try {
+      await file.write(blob);
+      await file.close();
+    } catch (e) {
+      await file.abort().catch(() => {});
+      throw e;
+    }
+  } else if (opts.big) {
     ctrl?.abort();  // it exists: let the browser stream it to disk
     clickDownload(url, name);
   } else {

@@ -25,8 +25,8 @@ class Emission:
         return int(self.logp.shape[0])
 
     def slice(self, start_frame: int, end_frame: int) -> "Emission":
-        s = max(0, int(start_frame))
-        e = min(self.num_frames, int(end_frame))
+        s = min(self.num_frames, max(0, int(start_frame)))
+        e = min(self.num_frames, max(s, int(end_frame)))
         return Emission(self.logp[s:e], self.frame_map.shifted(s), self.blank_id, None)
 
 

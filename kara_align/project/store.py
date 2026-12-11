@@ -26,6 +26,7 @@ from ..models import FMT_PROJECT, PROJECT_ID_PATTERN, SCHEMA_VERSION, SHA256_PAT
 
 PROJECT_FILE = "project.json"
 MAX_PROJECT_JSON_BYTES = 64 * 1024 * 1024
+MAX_PACKAGE_BYTES = 4 * 1024**3
 
 
 class ProjectError(Exception):
@@ -261,7 +262,7 @@ def export_package(project: Project, project_dir: Path, out_path: Path, include_
     return out_path
 
 
-def import_package(zip_path: Path, dest_dir: Path, max_total_bytes: int = 4 * 1024**3,
+def import_package(zip_path: Path, dest_dir: Path, max_total_bytes: int = MAX_PACKAGE_BYTES,
                    project_id: Optional[str] = None) -> Project:
     """Extract a portable package safely (no path traversal, size-capped)."""
     dest_dir = Path(dest_dir)
@@ -279,7 +280,7 @@ def import_package(zip_path: Path, dest_dir: Path, max_total_bytes: int = 4 * 10
             name = PurePosixPath(info.filename)
             if info.is_dir():
                 continue
-            if name.is_absolute() or ".." in name.parts:
+            if name.is_absolute() or ".." in name.parts or any(c in info.filename for c in "\\:"):
                 raise ProjectError(f"包内路径不安全: {info.filename}")
             picture = len(name.parts) == 2 and name.parts[0] == "pictures" and name.suffix == ".png"
             if not (str(name) == PROJECT_FILE or (len(name.parts) == 2 and name.parts[0] == "assets") or picture):

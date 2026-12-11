@@ -7,6 +7,8 @@ Karaoke-Aligner-high-level.md
 __pycache__/
 *.py[cod]
 .venv/
+.venv-cuda/
+/.runtime/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
@@ -16,6 +18,7 @@ dist/
 # local data
 .kara_align/
 /work/
+/PROGRESS.md
 *.wav
 *.mp3
 *.flac
@@ -27,6 +30,9 @@ dist/
 # frontend
 frontend/node_modules/
 frontend/*.tsbuildinfo
+/desktop/bin/
+/desktop/obj/
+/Lyrics Studio.exe
 
 # third-party tools deployed locally for comparison
 /third_party/

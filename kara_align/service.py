@@ -172,7 +172,7 @@ class Workspace:
                 self._handles.pop(pid, None)
         shutil.rmtree(trash, ignore_errors=True)  # anything left over stays hidden, outside the project list
 
-    def import_file(self, path: Path, filename: str) -> ProjectHandle:
+    def import_file(self, path: Path, filename: str, *, studio_only: bool = False) -> ProjectHandle:
         """Import a project.json or a .kara.zip package as a new project.
 
         The project always gets a fresh id (= its folder): an id from the file is never used as a
@@ -186,6 +186,11 @@ class Workspace:
                 # read_project_file checks the size before reading anything
                 store.save_project(store.read_project_file(Path(path), pid), dest)
             h = ProjectHandle(dest, store.load_project(dest))
+            if studio_only:
+                original = h.project.asset("original")
+                if not h.project.studio or not original or not original.path:
+                    raise ProjectError("工程包缺少 Lyrics Studio 工程数据或原始音轨")
+                asset_path(h, original)
             h.project.id = pid
         except BaseException:
             shutil.rmtree(dest, ignore_errors=True)
@@ -227,18 +232,31 @@ def staleness(p: Project, r: AlignmentResult) -> Optional[str]:
     """Reason why ``r`` no longer matches the current inputs (None = current)."""
     s = r.snapshot
     reasons = []
+    lyrics = p.lyrics
+    if s.lyrics_text_revision != lyrics.text_revision() and p.studio.get("repeats"):
+        # Appending another performance of a lyric leaves previous results valid for their own lines.
+        starts = {repeat["line_ids"][0] for repeat in p.studio["repeats"]}
+        for i, line in enumerate(lyrics.lines):
+            if line.id in starts:
+                prefix = lyrics.model_copy(update={"lines": lyrics.lines[:i]})
+                if s.lyrics_text_revision == prefix.text_revision():
+                    lyrics = prefix
+                    break
     if s.mode != p.mode:
         reasons.append("对齐模式已切换")
-    if s.lyrics_text_revision != p.lyrics.text_revision():
+    if s.lyrics_text_revision != lyrics.text_revision():
         reasons.append("歌词文本已修改")
-    elif s.lyrics_reading_revision != p.lyrics.reading_revision():
+    elif s.lyrics_reading_revision != lyrics.reading_revision():
         reasons.append("读音或发音单元已修改")
     elif r.stats.get("detail_revision") and s.mode == p.mode \
-            and r.stats["detail_revision"] != p.lyrics.detail_revision(p.mode):
+            and r.stats["detail_revision"] != lyrics.detail_revision(p.mode):
         # recorded since round 5; older results are only compared by the revisions above
         reasons.append("声部、发音标记、片段语言、锚点容差或结束标记已修改")
-    if p.mode == "lrc" and s.mode == "lrc" and s.calibration_hash != current_calibration_hash(p):
-        reasons.append("校准或锚点已修改")
+    if p.mode == "lrc" and s.mode == "lrc":
+        from .align.calibration import calibration_hash
+
+        if s.calibration_hash != calibration_hash(lyrics, p.calibration):
+            reasons.append("校准或锚点已修改")
     asset = next((a for a in p.audio if a.id == s.audio_asset_id), None)
     orig = p.asset("original")
     if asset is None or asset.sha256 != s.audio_sha256:
@@ -1861,7 +1879,10 @@ def _load_for_backend(h: ProjectHandle, asset: AudioAsset, sr: int) -> np.ndarra
 
 def run_align(h: ProjectHandle, *, line_ids: Optional[list[str]] = None, audio_role: Optional[str] = None,
               config: Optional[dict] = None, cancel: Optional[CancelToken] = None,
-              progress: Optional[Callable[[float, str], None]] = None, backend=None) -> AlignmentResult:
+              progress: Optional[Callable[[float, str], None]] = None, backend=None,
+              scope_ms: Optional[tuple[int, int]] = None,
+              omit_line_ids: Optional[set[str]] = None,
+              onset_hints: Optional[dict[str, int]] = None) -> AlignmentResult:
     """Run an alignment on a snapshot of the current inputs.
 
     The result is appended only when the run completes.  A full run becomes
@@ -1902,7 +1923,7 @@ def run_align(h: ProjectHandle, *, line_ids: Optional[list[str]] = None, audio_r
     if not snap.lyrics.sung_lines():
         raise ServiceError("没有参与对齐的歌词行")
     skip_line_ids: list[str] = []
-    if snap.mode == "lrc":
+    if snap.mode == "lrc" and scope_ms is None:
         from .align.calibration import effective_line_starts, validate_anchors
 
         if not effective_line_starts(snap.lyrics, snap.calibration):
@@ -1935,6 +1956,7 @@ def run_align(h: ProjectHandle, *, line_ids: Optional[list[str]] = None, audio_r
     sr = backend.sample_rate
     emissions: dict[str, Emission] = {}
     assets = {r: snap.asset(r) for r in roles}
+    excluded = [(s["start_ms"], s["end_ms"]) for s in snap.studio.get("excluded_spans", [])]
 
     def emission_for(role: str) -> Emission:
         if role in emissions:
@@ -1964,6 +1986,19 @@ def run_align(h: ProjectHandle, *, line_ids: Optional[list[str]] = None, audio_r
                 cancel.check()
             cache.put(key, em, info, complete=True)
             em.cache_key = key
+        if scope_ms:
+            fm = em.frame_map
+            em = em.slice(int(np.ceil(fm.ms_to_frame(scope_ms[0]))), int(np.floor(fm.ms_to_frame(scope_ms[1]))))
+        if excluded:
+            fm = em.frame_map
+            logp = em.logp.copy()
+            for start, end in excluded:
+                a = max(0, int(np.floor(fm.ms_to_frame(start))))
+                b = min(em.num_frames, int(np.ceil(fm.ms_to_frame(end))))
+                if a < b:
+                    logp[a:b] = -np.inf
+                    logp[a:b, em.blank_id] = 0
+            em = Emission(logp, fm, em.blank_id)
         emissions[role] = em
         return em
 
@@ -1998,6 +2033,7 @@ def run_align(h: ProjectHandle, *, line_ids: Optional[list[str]] = None, audio_r
         energy_for=energy_for, previous=previous, line_ids=line_ids,
         skip_line_ids=[x for x in skip_line_ids if line_ids is None or x in line_ids],
         original_sha256=original.sha256,
+        scope_ms=scope_ms, excluded_spans=excluded, omit_line_ids=omit_line_ids or set(), onset_hints=onset_hints or {},
     )
 
     def run_progress(frac: float, msg: str = "") -> None:

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
 from ..interfaces import Emission, TokenizedUnit, TranslitProfile
-from ..models import DecodeConfig, Issue, Line, LyricsDoc, UnitTiming
+from ..models import AcousticToken, DecodeConfig, Issue, Line, LyricsDoc, UnitTiming
 from ..reading.profiles import is_hold
 import numpy as np
 
@@ -277,6 +277,7 @@ class UnitSpan:
     start_frame: int
     end_frame: int
     max_gap_ms: int = 0  # longest blank gap between this unit's own tokens
+    acoustic_tokens: list[AcousticToken] = field(default_factory=list)
 
 
 # a unit whose tokens are split by a longer blank gap is flagged ("token_gap"):
@@ -366,7 +367,13 @@ def decode_task(
     out.feasible = True
     out.mean_acoustic = path.mean_acoustic
     agg: dict[str, list] = {}
+    token_timings: dict[str, list[AcousticToken]] = {}
     for span, uid in zip(path.spans, pos_unit):
+        token_timings.setdefault(uid, []).append(AcousticToken(
+            token_id=targets[span.token_index],
+            start_ms=fm.frame_start_ms(span.start_frame), end_ms=fm.frame_start_ms(span.end_frame),
+            mean_log_probability=span.acoustic_score,
+        ))
         a = agg.get(uid)
         n = span.end_frame - span.start_frame
         if a is None:
@@ -379,7 +386,7 @@ def decode_task(
             a[3] += n
     for uid, (s, e, tot, n, gap) in agg.items():
         out.units[uid] = UnitSpan(fm.frame_start_ms(s), fm.frame_start_ms(e), tot / max(1, n), s, e,
-                                  int(round(gap * frame_ms)))
+                                  int(round(gap * frame_ms)), token_timings[uid])
     for lid in task.participating_line_ids:
         spans = [out.units[u] for u in prep.line_units.get(lid, []) if u in out.units]
         if line_units_override and lid in line_units_override:
@@ -438,6 +445,7 @@ def unit_timings_for_line(prep: Prepared, outcome: Optional[TaskOutcome], line_i
             ut.start_ms = ut.model_start_ms = sp.start_ms
             ut.end_ms = ut.model_end_ms = sp.end_ms
             ut.acoustic_score = sp.score
+            ut.acoustic_tokens = sp.acoustic_tokens
             if info.unknown:
                 ut.flags.append("partial_tokens")
             if info.english and info.text and not any(c in "aeiouy" for c in info.text):

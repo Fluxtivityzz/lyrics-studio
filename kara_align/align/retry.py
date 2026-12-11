@@ -158,6 +158,7 @@ def _timings_from_override(outcome: TaskOutcome, line_id: str, seq, readings: di
             ut.start_ms = ut.model_start_ms = sp.start_ms
             ut.end_ms = ut.model_end_ms = sp.end_ms
             ut.acoustic_score = sp.score
+            ut.acoustic_tokens = sp.acoustic_tokens
         res.append(ut)
     apply_holds(res)
     return res

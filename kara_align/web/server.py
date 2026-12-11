@@ -221,7 +221,15 @@ def create_app(root: Optional[Path] = None, jobs: Optional[JobManager] = None,
         tq.shutdown()
         jm.shutdown()
 
-    app = FastAPI(title="MiliKara", version=__version__, lifespan=lifespan)
+    import os
+
+    studio_mode = os.environ.get("LYRICS_STUDIO") == "1"
+    desktop_worker = studio_mode and os.environ.get("LYRICS_STUDIO_DESKTOP") == "1"
+    if studio_mode:
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    app = FastAPI(title="Lyrics Studio" if studio_mode else "MiliKara", version=__version__, lifespan=lifespan,
+                  docs_url=None if desktop_worker else "/docs", redoc_url=None if desktop_worker else "/redoc")
     app.state.workspace = ws
     app.state.jobs = jm
     app.state.tasks = tq
@@ -260,6 +268,14 @@ def create_app(root: Optional[Path] = None, jobs: Optional[JobManager] = None,
             # a page of another site (CSRF) may send requests here but must not change anything
             if o.scheme not in ("http", "https") or o.netloc.lower() != host.lower():
                 return JSONResponse(status_code=403, content={"detail": "拒绝来自其他网页的请求"})
+        if studio_mode and request.url.path.startswith("/api/"):
+            import re
+
+            path = request.url.path
+            upstream = re.fullmatch(r"/api/(jobs/[^/]+(?:/cancel)?|projects/[^/]+/(?:jobs|audio/[^/]+/(?:peaks|playback\.wav)))", path)
+            project_delete = request.method == "DELETE" and re.fullmatch(r"/api/projects/[^/]+", path)
+            if not (upstream or project_delete or path == "/api/studio" or path.startswith("/api/studio/")):
+                return JSONResponse(status_code=404, content={"detail": "Lyrics Studio 未启用此接口"})
         return await call_next(request)
 
     def handle(pid: str) -> S.ProjectHandle:
@@ -893,7 +909,10 @@ def create_app(root: Optional[Path] = None, jobs: Optional[JobManager] = None,
     def playback(pid: str, asset_id: str):
         h = handle(pid)
         asset = S.get_asset(h, asset_id)
-        path = S.playback_wav(h, asset)
+        if studio_mode and asset.role == "original":
+            path = S.asset_path(h, asset)
+        else:
+            path = S.playback_wav(h, asset)
         return FileResponse(path, media_type="audio/wav", filename=f"{asset.role}.wav")
 
     @app.get("/api/projects/{pid}/audio/{asset_id}/peaks")
@@ -1391,6 +1410,10 @@ def create_app(root: Optional[Path] = None, jobs: Optional[JobManager] = None,
         return {"filename": out.filename, "media_type": out.media_type, "content": out.content,
                 "warnings": out.warnings}
 
+    from .studio_api import mount_studio
+
+    mount_studio(app, ws, handle, view, _save_upload, MAX_AUDIO_BYTES, no_jobs)
+
     # ------------------------------------------------------------------ static UI
 
     @app.middleware("http")
@@ -1401,7 +1424,7 @@ def create_app(root: Optional[Path] = None, jobs: Optional[JobManager] = None,
             response.headers["Cache-Control"] = "no-cache"
         return response
 
-    if STATIC_DIR.exists():
+    if not desktop_worker and STATIC_DIR.exists():
         app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
 
     return app

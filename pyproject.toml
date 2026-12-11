@@ -1,7 +1,7 @@
 [project]
-name = "milikara"
+name = "lyrics-studio"
 version = "1.3.0"
-description = "MiliKara: Japanese karaoke videos from a song and its lyrics (mora-level alignment, furigana, burned-in subtitles)"
+description = "Lyrics Studio: Japanese live lyric alignment and bilingual ASS subtitles"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -26,6 +26,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+qwen = ["qwen-asr==0.0.6"]
 # CTC acoustic backend (MMS / wav2vec2 forced aligner weights)
 ml = [
     "torch>=2.2",
@@ -42,6 +43,7 @@ dev = [
 ]
 
 [project.scripts]
+lyrics-studio = "kara_align.cli:main"
 milikara = "kara_align.cli:main"
 kirakara = "kara_align.cli:main"  # the name before v1.1.0: still works, says it was renamed
 kara-align = "kara_align.cli:main"  # the earlier name, kept working

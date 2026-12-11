@@ -408,7 +408,10 @@ def cmd_serve(a) -> None:
     port = free_port(a.host) if a.port == "auto" else int(a.port)
     shown = "127.0.0.1" if a.host in ("0.0.0.0", "::") else a.host
     url = f"http://{'[' + shown + ']' if ':' in shown else shown}:{port}"
-    print(f"MiliKara WebUI: {url}", file=sys.stderr)
+    from os import environ
+
+    name = "Lyrics Studio" if environ.get("LYRICS_STUDIO") == "1" else "MiliKara"
+    print(f"{name} WebUI: {url}", file=sys.stderr)
     if a.open:
         _open_when_ready(url)
     from .diagnostics import setup_logging

@@ -445,6 +445,13 @@ class TailAdjustment(_Base):
 UnitStatus = Literal["ok", "failed", "unaligned", "skipped"]
 
 
+class AcousticToken(_Base):
+    token_id: int
+    start_ms: int
+    end_ms: int
+    mean_log_probability: float
+
+
 class UnitTiming(_Base):
     unit_id: str
     line_id: str
@@ -463,6 +470,7 @@ class UnitTiming(_Base):
     manual_history: list[ManualEdit] = Field(default_factory=list)
     # normalized acoustic score (mean logp per frame); NOT a probability
     acoustic_score: Optional[float] = None
+    acoustic_tokens: list[AcousticToken] = Field(default_factory=list)
     flags: list[str] = Field(default_factory=list)
 
     @property
@@ -1162,6 +1170,7 @@ class Project(_Base):
     karaoke: KaraokeStyle = Field(default_factory=KaraokeStyle)
     # the karaoke title card's own text (one line each; the first is the title); None = from the song data
     song_info_text: Optional[str] = None
+    studio: dict[str, Any] = Field(default_factory=dict)
 
     def asset(self, role: str) -> Optional[AudioAsset]:
         for a in self.audio:

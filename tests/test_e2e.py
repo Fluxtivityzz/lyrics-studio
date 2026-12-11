@@ -63,6 +63,21 @@ def test_plain_mode_end_to_end(tmp_path):
     assert h2.project.result().units[0].start_ms == r.units[0].start_ms
 
 
+def test_scoped_alignment_skips_excluded_duplicate_on_original_clock(tmp_path, monkeypatch):
+    monkeypatch.setattr(ScriptedBackend, "default_script", [*SCRIPT, *[
+        (token, start + 1600, end + 1600) for token, start, end in SCRIPT if start >= 3000
+    ]])
+    h = _project(tmp_path, "plain")
+    first, second = h.project.lyrics.sung_lines()
+    h.project.studio["excluded_spans"] = [{"start_ms": 2950, "end_ms": 4000}]
+    result = S.run_align(h, line_ids=[second.id], scope_ms=(2500, 5900), omit_line_ids={first.id})
+    assert result.coverage.line_ids == [second.id]
+    assert 4550 <= result.lines[0].start_ms <= 4650
+    assert 5450 <= result.lines[0].end_ms <= 5550
+    assert all(unit.start_ms >= 4000 for unit in result.units if unit.start_ms is not None)
+    assert result.stats["original_sha256"] == h.project.asset("original").sha256
+
+
 def test_lrc_mode_calibration_and_offset_applied_once(tmp_path):
     h = _project(tmp_path, "lrc")
     doc = h.project.lyrics

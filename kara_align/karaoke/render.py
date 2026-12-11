@@ -96,15 +96,16 @@ def prefer_hardware(decodes_video: bool) -> bool:
     return on and (decodes_video or sys.platform != "darwin")
 
 
-def _subtitles_filter(ass_name: str) -> str:
+def _subtitles_filter(ass_name: str, *, direct_ass: bool = False) -> str:
     # run ffmpeg inside the temp dir so the file name needs no escaping; the bundled fonts' folder
     # (fontsdir: libass loads its fonts itself, whatever font provider it uses) is escaped
     from .fonts import fonts_dir
 
     d = fonts_dir()
+    filter_name = "ass" if direct_ass else "subtitles"
     if d is None:
-        return f"subtitles={ass_name}"
-    return f"subtitles={ass_name}:fontsdir={filter_path(d)}"
+        return f"{filter_name}={ass_name}"
+    return f"{filter_name}={ass_name}:fontsdir={filter_path(d)}"
 
 
 def filter_path(p) -> str:
@@ -189,17 +190,18 @@ def _shown_at(ass_text: str, t: float) -> str:
 
 
 def preview_png(ass_text: str, t_ms: int, size: tuple[int, int], video: Optional[Path] = None,
-                audio_offset_s: float = 0.0, background: Optional[tuple[Path, str, Optional[int]]] = None) -> bytes:
+                audio_offset_s: float = 0.0, background: Optional[tuple[Path, str, Optional[int]]] = None,
+                *, filter_events: bool = True) -> bytes:
     """One frame at audio time ``t_ms``: the video frame there, the background's (path, kind,
     duration_ms) frame there, or black."""
     w, h = size
     t = max(0.0, t_ms / 1000.0)
     with tempfile.TemporaryDirectory() as td:
-        Path(td, "k.ass").write_text(_shown_at(ass_text, t), encoding="utf-8")
+        Path(td, "k.ass").write_text(_shown_at(ass_text, t) if filter_events else ass_text, encoding="utf-8")
         out = Path(td, "p.png")
         # the frame gets pts = t so the subtitles filter draws the state at t
         # millisecond timebase first: a 1 fps source would round t to whole seconds
-        vf = f"settb=1/1000,setpts=PTS-STARTPTS+{t:.3f}/TB,{_subtitles_filter('k.ass')}"
+        vf = f"settb=1/1000,setpts=PTS-STARTPTS+{t:.3f}/TB,{_subtitles_filter('k.ass', direct_ass=not filter_events)}"
         if background is not None:
             from .background import cover_filter, input_args
 
