@@ -1,5 +1,9 @@
 # Lyrics Studio 部署与使用
 
+## Windows 便携版
+
+在 Windows 11 x64 上完整解压便携包，双击 `Lyrics Studio.exe`。包内已有运行环境、CPU 日语对齐模型、FFmpeg 和示例 ASS，软件可直接离线启动。[下载 Windows x64](https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip) · [便携版说明](windows-package.md)
+
 ## 从源码部署
 
 ### 准备环境
@@ -88,11 +92,5 @@ ASS 会沿用模板的分辨率、样式、边距与排版。项目保存模板�
 | `models/fonts` | 可选字幕预览字体及各自许可证。 |
 | `.venv-cuda`、`.runtime`、`.kara_align` | Python 环境、本地开发工具和推理缓存。 |
 
-桌面源代码位于 `desktop`，字幕工作流 API 位于 `kara_align/web`。核心测试包含工程序列化、手工定时、重复段、ASS 输出及 libass 预览。
-
-```powershell
-$env:PYTHONUTF8 = '1'
-& .\.venv-cuda\Scripts\python.exe -m pytest -q tests/test_studio.py tests/test_e2e.py
-```
-
+桌面源代码位于 `desktop`，字幕工作流 API 位于 `kara_align/web`。Windows ZIP 打包工具位于 `packaging/windows/build_studio_zip.py`。
 MiliKara 原打包工作流已随源代码归档到 `packaging/upstream-workflows`，可作为上游构建参考。

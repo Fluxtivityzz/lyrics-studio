@@ -24,7 +24,9 @@ dist/
 *.flac
 *.m4a
 *.aiff
-!tests/data/**
+/tests/
+/frontend/**/*.test.ts
+/frontend/**/*.test.tsx
 .DS_Store
 
 # frontend

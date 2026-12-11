@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace LyricsStudio;
@@ -61,6 +62,8 @@ internal sealed class StudioClient : IDisposable
     private readonly string root;
     private readonly string workspace;
     private readonly string port;
+    private readonly string python;
+    private readonly bool portable;
     private Process? worker;
 
     public StudioClient()
@@ -69,8 +72,11 @@ internal sealed class StudioClient : IDisposable
         while (folder is not null && !System.IO.File.Exists(Path.Combine(folder.FullName, "pyproject.toml")))
             folder = folder.Parent;
         root = folder?.FullName ?? throw new InvalidOperationException("请从 Lyrics Studio 项目内启动。");
+        python = Path.Combine(root, "runtime", "python", "python.exe");
+        portable = System.IO.File.Exists(python);
+        if (!portable) python = Path.Combine(root, ".venv-cuda", "Scripts", "python.exe");
         workspace = Environment.GetEnvironmentVariable("LYRICS_STUDIO_WORKSPACE") ?? Path.Combine(root, "work", "projects");
-        port = Environment.GetEnvironmentVariable("LYRICS_STUDIO_PORT") ?? "8789";
+        port = Environment.GetEnvironmentVariable("LYRICS_STUDIO_PORT") ?? (portable ? LocalPort() : "8789");
         if (!int.TryParse(port, out int portNumber) || portNumber is < 1024 or > 65535)
             throw new InvalidOperationException("本地工作进程端口无效。");
         http = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
@@ -78,6 +84,13 @@ internal sealed class StudioClient : IDisposable
             BaseAddress = new Uri($"http://127.0.0.1:{port}"),
             Timeout = TimeSpan.FromMinutes(12),
         };
+    }
+
+    private static string LocalPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     internal string WindowSettingsPath => Path.Combine(root, "work", "desktop-window.json");
@@ -88,9 +101,19 @@ internal sealed class StudioClient : IDisposable
     public async Task StartAsync()
     {
         if (await AvailableAsync()) return;
-        var python = Path.Combine(root, ".venv-cuda", "Scripts", "python.exe");
-        if (!System.IO.File.Exists(python)) throw new InvalidOperationException("项目的 .venv-cuda 环境缺失。");
+        if (!System.IO.File.Exists(python)) throw new InvalidOperationException("Python 运行环境缺失，请完整解压安装包或按源码指南部署。");
         var start = new ProcessStartInfo(python) { WorkingDirectory = root, CreateNoWindow = true, UseShellExecute = false };
+        if (portable)
+        {
+            start.Environment.Remove("PYTHONHOME");
+            start.Environment.Remove("PYTHONPATH");
+            start.Environment["PYTHONNOUSERSITE"] = "1";
+            start.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+            var bin = Path.Combine(root, "runtime", "ffmpeg", "bin");
+            start.Environment["KARA_ALIGN_FFMPEG"] = Path.Combine(bin, "ffmpeg.exe");
+            start.Environment.TryGetValue("PATH", out var inheritedPath);
+            start.Environment["PATH"] = bin + Path.PathSeparator + inheritedPath;
+        }
         foreach (var value in new[] { "-m", "kara_align.cli", "serve", "--host", "127.0.0.1", "--port", port, "--root", workspace })
             start.ArgumentList.Add(value);
         start.Environment["KARA_ALIGN_HOME"] = Path.Combine(root, ".kara_align");

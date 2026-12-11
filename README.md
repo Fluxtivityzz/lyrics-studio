@@ -7,6 +7,7 @@
 <p><strong>为日语现场演唱打轴，制作中日双语 ASS 字幕。</strong><br>用波形逐句确认起唱与句尾，用独立的字幕轨控制屏幕上的停留时间。</p>
 
 <p>
+  <a href="https://github.com/Fluxtivityzz/lyrics-studio/releases/tag/v1.3.1"><img alt="版本 v1.3.1" src="https://img.shields.io/badge/Release-v1.3.1-a291ea?style=flat-square"></a>
   <img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-4565b6?style=flat-square">
   <img alt="WinUI 3" src="https://img.shields.io/badge/Desktop-WinUI%203-7d68c9?style=flat-square">
   <img alt="本地推理" src="https://img.shields.io/badge/Inference-Local-348c80?style=flat-square">
@@ -14,8 +15,9 @@
 </p>
 
 <p>
-  <a href="#快速开始"><strong>快速开始</strong></a>
-  &nbsp;·&nbsp; <a href="#演唱会打轴"><strong>演唱会打轴</strong></a>
+  <a href="https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip"><strong>下载 Windows x64</strong></a>
+  &nbsp;·&nbsp; <a href="#快速开始">快速开始</a>
+  &nbsp;·&nbsp; <a href="#演唱会打轴">演唱会打轴</a>
   &nbsp;·&nbsp; <a href="docs/lyrics-studio-guide.md#从源码部署">从源码部署</a>
   &nbsp;·&nbsp; <a href="docs/templates/bilingual.ass">ASS 示例模板</a>
 </p>
@@ -26,14 +28,14 @@
 
 ## 界面预览
 
-<img src="docs/assets/studio-review.jpg" alt="人工检查页，左侧为中日双语歌词，右侧为时间编辑，底部是演唱与字幕双轨和原音波形" width="100%">
+<a href="docs/assets/studio-review.png"><img src="docs/assets/studio-review.png" alt="人工检查页，左侧为中日双语歌词，右侧为时间编辑，底部是演唱与字幕双轨和原音波形" width="100%"></a>
 
-<sub>人工检查 · 逐句核对双语歌词、演唱边界与字幕显示。截图使用原创示例歌词和合成音频。</sub>
+<sub>人工检查 · 逐句核对双语歌词、演唱边界与字幕显示。截图使用原创示例歌词和合成音频，点击可查看无损原图。</sub>
 
 <details>
 <summary><strong>查看导出前检查</strong></summary>
 <br>
-<img src="docs/assets/studio-export.jpg" alt="导出页列出时间重叠和阅读时长提示，点击即可定位到人工检查" width="100%">
+<a href="docs/assets/studio-export.png"><img src="docs/assets/studio-export.png" alt="导出页列出时间重叠和阅读时长提示，点击即可定位到人工检查" width="100%"></a>
 <sub>导出检查 · 点击提示可返回对应歌词和波形，也可以直接另存 ASS。</sub>
 </details>
 
@@ -50,13 +52,13 @@
 
 ## 快速开始
 
-当前提供源码。首次用 Windows 11 x64 按部署指南安装 Python、.NET 和 FFmpeg，再生成启动器。模型只需准备一次，随后可离线使用。[从源码部署](docs/lyrics-studio-guide.md#从源码部署)
-
-1. 双击 **Lyrics Studio.exe**，新建工程并导入同版 WAV 和已校对的中日双语 TXT。TXT 可用 Tab 分隔或日中交替两行。
-2. 选择现有 ASS 模板或字幕样式预设。首次使用可导入 [双语 ASS 示例模板](docs/templates/bilingual.ass)，之后把它保存为自己的预设。
+1. 下载 **Lyrics-Studio-Windows-x64.zip**，完整解压到当前账户可写的目录。约 1.7 GB，含运行环境、FFmpeg 和日语 MMS 对齐模型。[下载 Windows x64](https://github.com/Fluxtivityzz/lyrics-studio/releases/latest/download/Lyrics-Studio-Windows-x64.zip)
+2. 双击 **Lyrics Studio.exe**。新建工程并导入同版 WAV 和已校对的中日双语 TXT，再选择样式。首次可用包内的 [双语 ASS 示例模板](docs/templates/bilingual.ass)。
 3. 仅有 WAV 和 TXT 时选「普通模式」。手上有同一演出、同一剪辑版本的 LRC 时，选「LRC 辅助模式」并校准起唱。
 4. 自动对齐后进入「人工检查」，逐句试听，确认演唱时间。需要调整阅读节奏时，再打开对应句的「字幕显示时间」。
 5. 打开「导出」，点提示定位疑难句。想先看整体效果可另存预览 ASS，全部确认后可另存 `final.ass`。导出时歌词以导入文本为准，原 WAV 保留原样。
+
+便携版内置 CPU 日语自动对齐。CUDA、人声分离和 Qwen3 属于可选部署项。[Windows 便携版说明](docs/windows-package.md) · [从源码部署](docs/lyrics-studio-guide.md#从源码部署)
 
 ## 演唱会打轴
 
